@@ -12,7 +12,7 @@
 
 <meta name="author" content="Colin Fay" />
 
-<meta name="date" content="2025-05-07" />
+<meta name="date" content="2026-05-13" />
 
 <title>Getting started with dockerfiler</title>
 
@@ -50,8 +50,9 @@ overflow: visible;
 }
 </style>
 <style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
 pre > code.sourceCode { white-space: pre; position: relative; }
-pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
 pre > code.sourceCode > span:empty { height: 1.2em; }
 .sourceCode { overflow: visible; }
 code.sourceCode > span { color: inherit; text-decoration: inherit; }
@@ -62,7 +63,7 @@ div.sourceCode { overflow: auto; }
 }
 @media print {
 pre > code.sourceCode { white-space: pre-wrap; }
-pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
 }
 pre.numberSource code
 { counter-reset: source-line 0; }
@@ -340,7 +341,7 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 <h1 class="title toc-ignore">Getting started with dockerfiler</h1>
 <h4 class="author">Colin Fay</h4>
-<h4 class="date">2025-05-07</h4>
+<h4 class="date">2026-05-13</h4>
 
 
 
@@ -351,14 +352,17 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 <h2>Installation</h2>
 <p>You can install dockerfiler from GitHub with:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># install.packages(&quot;remotes&quot;)</span></span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>remotes<span class="sc">::</span><span class="fu">install_github</span>(<span class="st">&quot;colinfay/dockerfiler&quot;</span>)</span></code></pre></div>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>remotes<span class="sc">::</span><span class="fu">install_github</span>(<span class="st">&quot;ThinkR-open/dockerfiler&quot;</span>)</span></code></pre></div>
 <p>Or from CRAN with :</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">install.packages</span>(<span class="st">&quot;dockerfiler&quot;</span>)</span></code></pre></div>
 </div>
-<div id="basic-worflow" class="section level2">
-<h2>Basic worflow</h2>
-<p>By default, Dockerfiles are created with
-<code>FROM &quot;rocker/r-base&quot;</code>.</p>
+<div id="basic-workflow" class="section level2">
+<h2>Basic workflow</h2>
+<p>By default, <code>Dockerfile$new()</code> creates a Dockerfile with
+<code>FROM &quot;rocker/r-base&quot;</code>. (The high-level generators
+<code>dock_from_desc()</code> and <code>dock_from_renv()</code> use a
+different default: <code>rocker/r-ver</code> tagged with your R version;
+see below.)</p>
 <p>You can set another FROM in <code>new()</code></p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="fu">library</span>(dockerfiler)</span>
 <span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="co"># Create a dockerfile template</span></span>
@@ -366,7 +370,7 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 <span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">MAINTAINER</span>(<span class="st">&quot;Colin FAY&quot;</span>, <span class="st">&quot;contact@colinfay.me&quot;</span>)</span></code></pre></div>
 <p>Wrap your raw R Code inside the <code>r()</code> function to turn it
 into a bash command with <code>R -e</code>.</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">RUN</span>(<span class="fu">r</span>(<span class="fu">install.packages</span>(<span class="st">&quot;attempt&quot;</span>, <span class="at">repo =</span> <span class="st">&quot;http://cran.irsn.fr/&quot;</span>)))</span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">RUN</span>(<span class="fu">r</span>(<span class="fu">install.packages</span>(<span class="st">&quot;attempt&quot;</span>, <span class="at">repos =</span> <span class="st">&quot;https://cloud.r-project.org&quot;</span>)))</span></code></pre></div>
 <p>Classical Docker stuffs:</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">RUN</span>(<span class="st">&quot;mkdir /usr/scripts&quot;</span>)</span>
 <span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">RUN</span>(<span class="st">&quot;cd /usr/scripts&quot;</span>)</span>
@@ -378,7 +382,7 @@ into a bash command with <code>R -e</code>.</p>
 <div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>my_dock</span>
 <span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a><span class="co">#&gt; FROM rocker/r-base</span></span>
 <span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="co">#&gt; MAINTAINER Colin FAY &lt;contact@colinfay.me&gt;</span></span>
-<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt; RUN R -e &#39;install.packages(&quot;attempt&quot;, repo = &quot;http://cran.irsn.fr/&quot;)&#39;</span></span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt; RUN R -e &#39;install.packages(&quot;attempt&quot;, repos = &quot;https://cloud.r-project.org&quot;)&#39;</span></span>
 <span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="co">#&gt; RUN mkdir /usr/scripts</span></span>
 <span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="co">#&gt; RUN cd /usr/scripts</span></span>
 <span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a><span class="co">#&gt; COPY plumberfile.R /usr/scripts/plumber.R</span></span>
@@ -393,7 +397,7 @@ positions of the two cmd you want to switch :</p>
 <span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>my_dock</span>
 <span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="co">#&gt; FROM rocker/r-base</span></span>
 <span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt; MAINTAINER Colin FAY &lt;contact@colinfay.me&gt;</span></span>
-<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; RUN R -e &#39;install.packages(&quot;attempt&quot;, repo = &quot;http://cran.irsn.fr/&quot;)&#39;</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; RUN R -e &#39;install.packages(&quot;attempt&quot;, repos = &quot;https://cloud.r-project.org&quot;)&#39;</span></span>
 <span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="co">#&gt; RUN mkdir /usr/scripts</span></span>
 <span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="co">#&gt; RUN cd /usr/scripts</span></span>
 <span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a><span class="co">#&gt; COPY plumberfile.R /usr/scripts/plumber.R</span></span>
@@ -405,7 +409,7 @@ positions of the two cmd you want to switch :</p>
 <span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>my_dock</span>
 <span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a><span class="co">#&gt; FROM rocker/r-base</span></span>
 <span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a><span class="co">#&gt; MAINTAINER Colin FAY &lt;contact@colinfay.me&gt;</span></span>
-<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a><span class="co">#&gt; RUN R -e &#39;install.packages(&quot;attempt&quot;, repo = &quot;http://cran.irsn.fr/&quot;)&#39;</span></span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a><span class="co">#&gt; RUN R -e &#39;install.packages(&quot;attempt&quot;, repos = &quot;https://cloud.r-project.org&quot;)&#39;</span></span>
 <span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a><span class="co">#&gt; RUN mkdir /usr/scripts</span></span>
 <span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="co">#&gt; RUN cd /usr/scripts</span></span>
 <span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a><span class="co">#&gt; COPY plumberfile.R /usr/scripts/plumber.R</span></span>
@@ -416,7 +420,7 @@ positions of the two cmd you want to switch :</p>
 <span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>my_dock</span>
 <span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="co">#&gt; FROM rocker/r-base</span></span>
 <span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="co">#&gt; MAINTAINER Colin FAY &lt;contact@colinfay.me&gt;</span></span>
-<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="co">#&gt; RUN R -e &#39;install.packages(&quot;attempt&quot;, repo = &quot;http://cran.irsn.fr/&quot;)&#39;</span></span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="co">#&gt; RUN R -e &#39;install.packages(&quot;attempt&quot;, repos = &quot;https://cloud.r-project.org&quot;)&#39;</span></span>
 <span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="co">#&gt; RUN mkdir /usr/scripts</span></span>
 <span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a><span class="co">#&gt; CMD Rscript /usr/scripts/torun.R</span></span></code></pre></div>
 <p><code>add_after</code> add a command after a given line.</p>
@@ -436,9 +440,41 @@ the dependencies and the package.</p>
 <span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">CMD</span>(<span class="fu">r</span>(<span class="fu">library</span>(dockerfiler)))</span>
 <span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a></span>
 <span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">add_after</span>(</span>
-<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a>  <span class="at">cmd =</span> <span class="st">&quot;RUN R -e &#39;remotes::install_cran(</span><span class="sc">\&quot;</span><span class="st">rlang</span><span class="sc">\&quot;</span><span class="st">)&#39;&quot;</span>, </span>
+<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a>  <span class="at">cmd =</span> <span class="st">&quot;RUN R -e &#39;remotes::install_cran(</span><span class="sc">\&quot;</span><span class="st">rlang</span><span class="sc">\&quot;</span><span class="st">)&#39;&quot;</span>,</span>
 <span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a>  <span class="at">after =</span> <span class="dv">3</span></span>
 <span id="cb12-8"><a href="#cb12-8" tabindex="-1"></a>)</span></code></pre></div>
+<p><code>dock_from_desc()</code> defaults to
+<code>FROM rocker/r-ver:&lt;your R version&gt;</code> and pulls Linux
+binaries from Posit Public Package Manager
+(<code>https://p3m.dev/cran/latest</code>). Pass
+<code>FROM = &quot;rocker/r-base&quot;</code> or
+<code>repos = c(CRAN = &quot;https://cran.rstudio.com/&quot;)</code> to opt
+out.</p>
+</div>
+<div id="create-a-dockerfile-from-a-renv.lock" class="section level2">
+<h2>Create a Dockerfile from a renv.lock</h2>
+<p>If your project uses <code>{renv}</code>,
+<code>dock_from_renv()</code> turns the <code>renv.lock</code> into a
+Dockerfile that restores the exact pinned versions.</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>my_dock <span class="ot">&lt;-</span> <span class="fu">dock_from_renv</span>(<span class="at">lockfile =</span> <span class="st">&quot;renv.lock&quot;</span>)</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>my_dock</span></code></pre></div>
+<p>By default the generated Dockerfile is
+<code>FROM rocker/r-ver:&lt;your R version&gt;</code> (multi-arch amd64
++ arm64), pulls Linux binaries from Posit Public Package Manager, and
+runs the container as the non-root <code>rstudio</code> user. Pass
+<code>FROM = &quot;rocker/r-base&quot;</code>,
+<code>repos = c(CRAN = &quot;https://cran.rstudio.com/&quot;)</code>, or
+<code>user = NULL</code> to restore the previous behaviour.</p>
+</div>
+<div id="parse-an-existing-dockerfile" class="section level2">
+<h2>Parse an existing Dockerfile</h2>
+<p>Already have a Dockerfile? <code>parse_dockerfile()</code> reads it
+back into a <code>Dockerfile</code> object you can edit and
+re-<code>$write()</code>.</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>my_dock <span class="ot">&lt;-</span> <span class="fu">parse_dockerfile</span>(<span class="st">&quot;Dockerfile&quot;</span>)</span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>my_dock</span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">RUN</span>(<span class="fu">r</span>(<span class="fu">library</span>(dockerfiler)))</span>
+<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a>my_dock<span class="sc">$</span><span class="fu">write</span>(<span class="st">&quot;Dockerfile&quot;</span>)</span></code></pre></div>
 </div>
 </div>
 

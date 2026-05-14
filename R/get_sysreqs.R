@@ -14,6 +14,12 @@
 #' @export
 #'
 #' @return A vector of system requirements.
+#'
+#' @examples
+#' \dontrun{
+#' get_sysreqs("glue")
+#' get_sysreqs(c("curl", "xml2"))
+#' }
 get_sysreqs <- function(
   packages,
   quiet = TRUE,
@@ -29,8 +35,7 @@ get_sysreqs <- function(
       )
     )
   )
-  raw_output <- pak::pkg_sysreqs(pkg = all_deps,sysreqs_platform = "debian")
-  unlist(raw_output$packages$system_packages)
+  raw_output <- pak::pkg_sysreqs(pkg = all_deps, sysreqs_platform = "debian")
   out <- unlist(raw_output$packages$system_packages)
   sort(unique(out[!is.na(out)]))
 }

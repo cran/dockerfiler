@@ -11,8 +11,12 @@ public = list(
 Dockerfile = character(),
 #' @description
 #' Create a new Dockerfile object.
-#' @param FROM The base image.
-#' @param AS The name of the image.
+#' @param FROM The base image. Default `"rocker/r-base"`. (Note: the
+#'   high-level generators [dock_from_desc()] and [dock_from_renv()]
+#'   use a different default, `rocker/r-ver` tagged with your R
+#'   version.)
+#' @param AS Optional build-stage name (`FROM ... AS <name>`). Default
+#'   `NULL` (no `AS`).
 #' @return A Dockerfile object.
 initialize = function(FROM = "rocker/r-base",
 AS = NULL) {
@@ -80,8 +84,8 @@ LABEL = function(key, value) {
 self$Dockerfile <- c(self$Dockerfile, add_label(key, value))
 },
 #' @description
-#' Add a ENV command.
-#' @param key,value The key and value of the label.
+#' Add an ENV command.
+#' @param key,value The key and value of the environment variable.
 #' @return the Dockerfile object, invisibly.
 ENV = function(key, value) {
 self$Dockerfile <- c(self$Dockerfile, add_env(key, value))
@@ -104,12 +108,16 @@ self$Dockerfile <- c(self$Dockerfile, add_user(user))
 #' Add a ARG command.
 #' @param arg The argument to add.
 #' @param ahead If TRUE, add the argument at the beginning of the Dockerfile.
+#' @param default Optional default value. When not `NULL`, the directive
+#'   becomes `ARG <arg>=<default>`. Requires `arg` to be just the name
+#'   (no embedded `=`); supplying both an inlined `=` in `arg` and a
+#'   non-`NULL` `default` errors.
 #' @return the Dockerfile object, invisibly.
-ARG = function(arg, ahead = FALSE) {
+ARG = function(arg, ahead = FALSE, default = NULL) {
 if (ahead) {
-self$Dockerfile <- c(add_arg(arg), self$Dockerfile)
+self$Dockerfile <- c(add_arg(arg, default = default), self$Dockerfile)
 } else {
-self$Dockerfile <- c(self$Dockerfile, add_arg(arg))
+self$Dockerfile <- c(self$Dockerfile, add_arg(arg, default = default))
 }
 },
 #' @description

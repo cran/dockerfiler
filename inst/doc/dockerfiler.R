@@ -5,11 +5,11 @@ knitr::opts_chunk$set(
 )
 
 ## ----gh-installation, eval = FALSE--------------------------------------------
-#  # install.packages("remotes")
-#  remotes::install_github("colinfay/dockerfiler")
+# # install.packages("remotes")
+# remotes::install_github("ThinkR-open/dockerfiler")
 
 ## ----eval = FALSE-------------------------------------------------------------
-#  install.packages("dockerfiler")
+# install.packages("dockerfiler")
 
 ## -----------------------------------------------------------------------------
 library(dockerfiler)
@@ -18,7 +18,7 @@ my_dock <- Dockerfile$new()
 my_dock$MAINTAINER("Colin FAY", "contact@colinfay.me")
 
 ## -----------------------------------------------------------------------------
-my_dock$RUN(r(install.packages("attempt", repo = "http://cran.irsn.fr/")))
+my_dock$RUN(r(install.packages("attempt", repos = "https://cloud.r-project.org")))
 
 ## -----------------------------------------------------------------------------
 my_dock$RUN("mkdir /usr/scripts")
@@ -51,15 +51,25 @@ my_dock$add_after(
 )
 
 ## ----eval = FALSE-------------------------------------------------------------
-#  my_dock$write()
+# my_dock$write()
 
 ## ----eval = FALSE-------------------------------------------------------------
-#  my_dock <- dock_from_desc("DESCRIPTION")
-#  
-#  my_dock$CMD(r(library(dockerfiler)))
-#  
-#  my_dock$add_after(
-#    cmd = "RUN R -e 'remotes::install_cran(\"rlang\")'",
-#    after = 3
-#  )
+# my_dock <- dock_from_desc("DESCRIPTION")
+# 
+# my_dock$CMD(r(library(dockerfiler)))
+# 
+# my_dock$add_after(
+#   cmd = "RUN R -e 'remotes::install_cran(\"rlang\")'",
+#   after = 3
+# )
+
+## ----eval = FALSE-------------------------------------------------------------
+# my_dock <- dock_from_renv(lockfile = "renv.lock")
+# my_dock
+
+## ----eval = FALSE-------------------------------------------------------------
+# my_dock <- parse_dockerfile("Dockerfile")
+# my_dock
+# my_dock$RUN(r(library(dockerfiler)))
+# my_dock$write("Dockerfile")
 
