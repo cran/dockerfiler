@@ -30,6 +30,48 @@ base_pkg_ <- c(
   "utils"
 )
 
+# Copies the DESCRIPTION at `path` as `<dir>/DESCRIPTION`.
+.copy_desc <- function(path, dir) {
+  if (
+    !file.copy(
+      path,
+      file.path(
+        dir,
+        "DESCRIPTION"
+      )
+    )
+  ) {
+    stop(
+      "could not copy ",
+      path,
+      " to ",
+      dir
+    )
+  }
+}
+
+# System requirements of the package described by the DESCRIPTION at
+# `path` and of its dependencies, Suggests included. Given the package
+# as a `local::` reference, pak reads the whole DESCRIPTION, `Remotes`
+# included. The file is copied as `DESCRIPTION` in a temporary
+# directory because `local::` expects that file name.
+.desc_sysreqs <- function(path) {
+  pkg_dir <- tempfile()
+  dir.create(pkg_dir)
+  on.exit(unlink(pkg_dir, recursive = TRUE))
+  .copy_desc(
+    path,
+    pkg_dir
+  )
+  raw_output <- pak::pkg_sysreqs(
+    paste0("local::", pkg_dir),
+    dependencies = TRUE,
+    sysreqs_platform = "debian"
+  )
+  out <- unlist(raw_output$packages$system_packages)
+  sort(unique(out[!is.na(out)]))
+}
+
 quote_not_na <- function(x){
   x[!is.na(x)] <- paste0('\"',x[!is.na(x)],'\"')
   x
@@ -112,6 +154,15 @@ quote_not_na <- function(x){
 #' `DESCRIPTION` and validated against the CRAN package-name grammar
 #' before being interpolated into the generated directives.
 #'
+#' Dependencies listed in the `Remotes` field are resolved with
+#' `remotes::dev_package_deps()`, which queries GitHub when the
+#' Dockerfile is generated (set `GITHUB_PAT` locally for private
+#' repositories). github.com remotes are installed with
+#' `remotes::install_github("<user>/<repo>@<sha>")`, pinned to the
+#' commit installed locally when the package is installed from GitHub,
+#' to the head of the remote otherwise; other remote types, GitHub
+#' Enterprise included, are left to the final `remotes::install_local()`.
+#'
 #' @export
 #' @rdname dockerfiles
 #'
@@ -186,11 +237,7 @@ dock_from_desc <- function(
       bullet_col = "green"
     )
 
-    system_requirement <- unique(
-      get_sysreqs(
-        packages = packages
-      )
-    )
+    system_requirement <- .desc_sysreqs(path)
     cat_green_tick("Done") # TODO animated version ?
   } else {
     system_requirement <- NULL
@@ -216,11 +263,39 @@ dock_from_desc <- function(
       )
     )
     message(
-      "Please check the created Dockerfile. \n You might needed to add extra sysreqs."
+      if (sysreqs) {
+        "The entries pak recognises are in the apt-get install line; pass the others with `extra_sysreqs`."
+      } else {
+        "Please check the created Dockerfile. \n You might need to add extra sysreqs."
+      }
     )
   }
 
-  remotes_deps <- remotes::package_deps(packages)
+  # `remotes::dev_package_deps()` reads the `Remotes` field, so a
+  # dependency listed there comes back as a non-CRAN row (with its
+  # commit in `available`) instead of a CRAN package with no version.
+  # It expects a directory holding a file named `DESCRIPTION`.
+  desc_dir <- tempfile()
+  dir.create(desc_dir)
+  on.exit(
+    unlink(
+      desc_dir,
+      recursive = TRUE
+    ),
+    add = TRUE
+  )
+  .copy_desc(
+    path,
+    desc_dir
+  )
+  # `dependencies = TRUE` is Depends, Imports, LinkingTo and Suggests.
+  # Enhances is left out on purpose: remotes (>= 2.2.0) would parse that
+  # field as extra remotes and stop on a version constraint such as
+  # `pkg (>= 1.0)`.
+  remotes_deps <- remotes::dev_package_deps(
+    desc_dir,
+    dependencies = TRUE
+  )
   packages_on_cran <- intersect(
     remotes_deps$package[remotes_deps$is_cran],
     packages
@@ -317,24 +392,86 @@ dock_from_desc <- function(
   }
 
   if (length(packages_not_on_cran) > 0) {
-    nn <- as.data.frame(
-      do.call(
-        rbind,
-        lapply(
-          remotes_deps$remote[!remotes_deps$is_cran],
-          function(.) {
-            .[c("repo", "username", "sha")]
-          }
+    # Only github.com remotes get their own install_github() RUN: the
+    # generated call does not carry a host. Other remote types
+    # (gitlab::, bioc::, url::, ...) and GitHub Enterprise remotes
+    # (github@<host>::) are left to the final remotes::install_local(),
+    # which installs them from `Remotes`, host included.
+    github_rows <- which(
+      !remotes_deps$is_cran &
+        vapply(
+          remotes_deps$remote,
+          function(remote) {
+            inherits(
+              remote,
+              "github_remote"
+            ) &&
+              (
+                is.null(remote$host) ||
+                  identical(
+                    remote$host,
+                    "api.github.com"
+                  )
+              )
+          },
+          logical(1)
         )
-      )
     )
 
-    nn <- sprintf(
-      "%s/%s@%s",
-      nn$username,
-      nn$repo,
-      nn$sha
+    nn <- vapply(
+      github_rows,
+      function(i) {
+        remote <- remotes_deps$remote[[i]]
+        # A package installed from GitHub carries its commit in `sha`.
+        # One listed in `Remotes` has no `sha`: `installed` is the
+        # commit installed locally (or a version number when installed
+        # from CRAN, or NA), `available` the head of the remote.
+        sha <- remote$sha
+        if (is.null(sha)) {
+          sha <- remotes_deps$installed[i]
+          if (
+            !grepl(
+              "^[0-9a-f]{40}$",
+              sha
+            )
+          ) {
+            sha <- remotes_deps$available[i]
+          }
+        }
+        sprintf(
+          "%s/%s@%s",
+          remote$username,
+          paste(
+            c(
+              remote$repo,
+              remote$subdir
+            ),
+            collapse = "/"
+          ),
+          sha
+        )
+      },
+      character(1)
     )
+
+    # `username`, `repo` and `subdir` come from the (possibly
+    # untrusted) `Remotes` field and are interpolated into the
+    # generated install_github() RUN: allow only GitHub name
+    # characters and a hex commit, so a crafted entry cannot inject
+    # an extra Dockerfile directive.
+    bad <- !grepl(
+      "^[A-Za-z0-9-]+/[A-Za-z0-9._/-]+@[0-9a-f]+$",
+      nn
+    )
+    if (any(bad)) {
+      stop(
+        "GitHub remotes must look like <user>/<repo>[/<subdir>]@<sha>, got: ",
+        paste(
+          deparse(nn[bad]),
+          collapse = ""
+        )
+      )
+    }
 
 
     pong <- mapply(

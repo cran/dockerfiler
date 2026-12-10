@@ -347,7 +347,7 @@ withr::with_dir(
           build_from_source = FALSE,
           update_tar_gz = FALSE
         ),
-        get_sysreqs = function(...) character(0)
+        .desc_sysreqs = function(...) character(0)
       )
       df <- paste(my_dock$Dockerfile, collapse = "\n")
       expect_match(df, "tar.gz", fixed = TRUE)
@@ -366,7 +366,7 @@ withr::with_dir(
           build_from_source = FALSE,
           update_tar_gz = TRUE
         ),
-        get_sysreqs = function(...) character(0),
+        .desc_sysreqs = function(...) character(0),
         build = function(path, dest_path, vignettes) {
           build_called <<- TRUE
           fake <- file.path(dest_path, "fakepkg_0.0.0.tar.gz")
@@ -416,7 +416,7 @@ withr::with_dir(
               build_from_source = FALSE,
               update_tar_gz = TRUE
             ),
-            package_deps = function(packages) {
+            dev_package_deps = function(...) {
               data.frame(
                 package = character(0),
                 is_cran = logical(0),
@@ -426,7 +426,7 @@ withr::with_dir(
             },
             .package = "remotes"
           ),
-          get_sysreqs = function(...) character(0),
+          .desc_sysreqs = function(...) character(0),
           build = function(path, dest_path, vignettes) {
             fake <- file.path(dest_path, "R.utils_1.0.0.tar.gz")
             file.create(fake)
@@ -470,7 +470,7 @@ withr::with_dir(
             build_from_source = FALSE,
             update_tar_gz = FALSE
           ),
-          get_sysreqs = function(...) character(0)
+          .desc_sysreqs = function(...) character(0)
         ),
         "package name"
       )
@@ -505,7 +505,7 @@ withr::with_dir(
       expect_error(
         testthat::with_mocked_bindings(
           code = dock_from_desc(file.path(evil_dir, "DESCRIPTION")),
-          get_sysreqs = function(...) character(0)
+          .desc_sysreqs = function(...) character(0)
         ),
         "package name"
       )
@@ -523,11 +523,14 @@ withr::with_dir(
       on.exit(unlink(desc_with_sr), add = TRUE)
 
       expect_message(
-        dock_from_desc(
-          path = file.path(".", desc_with_sr),
-          sysreqs = FALSE
+        expect_message(
+          dock_from_desc(
+            path = file.path(".", desc_with_sr),
+            sysreqs = FALSE
+          ),
+          "imagemagick, libcurl"
         ),
-        "imagemagick, libcurl"
+        "You might need to add extra sysreqs"
       )
     })
 
@@ -641,7 +644,7 @@ withr::with_dir(
       skip_if(is_rdevel, "skip on R-devel")
       # The `Remotes:` (GitHub) install branch iterates over
       # `remotes_deps$remote` filtered by `!is_cran`. We synthesise a
-      # mock `remotes::package_deps()` return with one CRAN row and
+      # mock `remotes::dev_package_deps()` return with one CRAN row and
       # one GitHub row whose `$remote` carries
       # `(repo, username, sha)` so the test exercises the
       # `install_github` emission path without hitting the network or
@@ -654,7 +657,10 @@ withr::with_dir(
       )
       fake_pd$remote <- list(
         list(),
-        list(repo = "fakepkg", username = "ghuser", sha = "deadbeef")
+        structure(
+          list(repo = "fakepkg", username = "ghuser", sha = "deadbeef"),
+          class = c("github_remote", "remote")
+        )
       )
       testthat::with_mocked_bindings(
         code = {
@@ -669,7 +675,7 @@ withr::with_dir(
             fixed = TRUE
           )
         },
-        package_deps = function(packages) fake_pd,
+        dev_package_deps = function(...) fake_pd,
         .package = "remotes"
       )
     })
@@ -684,7 +690,10 @@ withr::with_dir(
       )
       fake_pd$remote <- list(
         list(),
-        list(repo = "fakepkg", username = "ghuser", sha = "deadbeef")
+        structure(
+          list(repo = "fakepkg", username = "ghuser", sha = "deadbeef"),
+          class = c("github_remote", "remote")
+        )
       )
       testthat::with_mocked_bindings(
         code = {
@@ -701,7 +710,7 @@ withr::with_dir(
             "--mount=type=secret,id=github_pat GITHUB_PAT=\\$\\(cat /run/secrets/github_pat\\)[^\n]*remotes::install_github"
           )
         },
-        package_deps = function(packages) fake_pd,
+        dev_package_deps = function(...) fake_pd,
         .package = "remotes"
       )
     })
@@ -709,3 +718,386 @@ withr::with_dir(
 )
 
 unlink(descdir, recursive = TRUE)
+
+test_that("dock_from_desc computes sysreqs for a dependency listed in Remotes", {
+  skip_on_cran()
+  skip_if_offline()
+  skip_if(is_rdevel, "skip on R-devel")
+  # pak::pkg_sysreqs() returns no system_packages on macOS CI hosts.
+  skip_on_os("mac")
+  path <- file.path(tempfile(), "demo")
+  dir.create(path, recursive = TRUE)
+  on.exit(unlink(dirname(path), recursive = TRUE), add = TRUE)
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "Title: Demo",
+      "Description: Demo.",
+      "License: MIT",
+      "Imports:",
+      "    emo",
+      "Remotes:",
+      "    hadley/emo"
+    ),
+    file.path(path, "DESCRIPTION")
+  )
+  expect_true("libicu-dev" %in% .desc_sysreqs(file.path(path, "DESCRIPTION")))
+})
+
+test_that("dock_from_desc installs a dependency listed in Remotes with install_github", {
+  skip_if(is_rdevel, "skip on R-devel")
+  # `remotes::dev_package_deps()` returns a dependency listed in
+  # `Remotes` as a non-CRAN row: a `github_remote` with no `sha`, the
+  # commit being in `available`.
+  path <- file.path(tempfile(), "demo")
+  dir.create(path, recursive = TRUE)
+  on.exit(unlink(dirname(path), recursive = TRUE), add = TRUE)
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "Title: Demo",
+      "Description: Demo.",
+      "License: MIT",
+      "Imports:",
+      "    emo",
+      "Remotes:",
+      "    hadley/emo"
+    ),
+    file.path(path, "DESCRIPTION")
+  )
+  fake_pd <- data.frame(
+    package = "emo",
+    is_cran = FALSE,
+    installed = NA,
+    available = "3f03b11491ce3d6fc5601e210927eff73bf8e350",
+    stringsAsFactors = FALSE
+  )
+  fake_pd$remote <- list(
+    structure(
+      list(username = "hadley", repo = "emo"),
+      class = c("github_remote", "remote")
+    )
+  )
+  withr::with_dir(path, {
+    my_dock <- testthat::with_mocked_bindings(
+      code = dock_from_desc(
+        "DESCRIPTION",
+        sysreqs = FALSE
+      ),
+      dev_package_deps = function(...) fake_pd,
+      .package = "remotes"
+    )
+  })
+  df <- paste(my_dock$Dockerfile, collapse = "\n")
+  expect_match(
+    df,
+    'remotes::install_github("hadley/emo@3f03b11491ce3d6fc5601e210927eff73bf8e350")',
+    fixed = TRUE
+  )
+  expect_no_match(df, 'install_version("emo"', fixed = TRUE)
+})
+
+emo_head <- "3f03b11491ce3d6fc5601e210927eff73bf8e350"
+
+# Dockerfile of a package importing `emo` from `Remotes`, `installed`
+# being what `remotes::dev_package_deps()` reports as installed locally.
+emo_dockerfile <- function(installed) {
+  path <- withr::local_tempdir()
+  withr::local_dir(path)
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "Imports: emo"
+    ),
+    "DESCRIPTION"
+  )
+  fake_pd <- data.frame(
+    package = "emo",
+    is_cran = FALSE,
+    installed = installed,
+    available = emo_head,
+    stringsAsFactors = FALSE
+  )
+  fake_pd$remote <- list(
+    structure(
+      list(
+        username = "hadley",
+        repo = "emo"
+      ),
+      class = c(
+        "github_remote",
+        "remote"
+      )
+    )
+  )
+  testthat::local_mocked_bindings(
+    dev_package_deps = function(...) fake_pd,
+    .package = "remotes"
+  )
+  paste(
+    dock_from_desc(
+      "DESCRIPTION",
+      sysreqs = FALSE
+    )$Dockerfile,
+    collapse = "\n"
+  )
+}
+
+test_that("dock_from_desc pins the commit installed locally for a GitHub dependency listed in Remotes", {
+  skip_if(
+    is_rdevel,
+    "skip on R-devel"
+  )
+  installed <- "55deda6eb228a2b67769a2369817005a1de1f243"
+  expect_match(
+    emo_dockerfile(installed),
+    sprintf(
+      'remotes::install_github("hadley/emo@%s")',
+      installed
+    ),
+    fixed = TRUE
+  )
+})
+
+test_that("dock_from_desc pins the head of the remote when the dependency listed in Remotes is installed from CRAN", {
+  skip_if(
+    is_rdevel,
+    "skip on R-devel"
+  )
+  # `installed` is then a version number, not a commit.
+  expect_match(
+    emo_dockerfile("1.8.0"),
+    sprintf(
+      'remotes::install_github("hadley/emo@%s")',
+      emo_head
+    ),
+    fixed = TRUE
+  )
+})
+
+test_that("dock_from_desc rejects a GitHub remote carrying shell metacharacters", {
+  skip_if(is_rdevel, "skip on R-devel")
+  path <- file.path(tempfile(), "demo")
+  dir.create(path, recursive = TRUE)
+  on.exit(unlink(dirname(path), recursive = TRUE), add = TRUE)
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "Title: Demo",
+      "Description: Demo.",
+      "License: MIT",
+      "Imports:",
+      "    emo"
+    ),
+    file.path(path, "DESCRIPTION")
+  )
+  fake_pd <- data.frame(
+    package = "emo",
+    is_cran = FALSE,
+    installed = NA,
+    available = "deadbeef",
+    stringsAsFactors = FALSE
+  )
+  fake_pd$remote <- list(
+    structure(
+      list(username = "x');system('id');('", repo = "emo"),
+      class = c("github_remote", "remote")
+    )
+  )
+  withr::with_dir(path, {
+    expect_error(
+      testthat::with_mocked_bindings(
+        code = dock_from_desc(
+          "DESCRIPTION",
+          sysreqs = FALSE
+        ),
+        dev_package_deps = function(...) fake_pd,
+        .package = "remotes"
+      ),
+      "GitHub remotes must look like"
+    )
+  })
+})
+
+test_that("dock_from_desc installs a dependency listed in Remotes from GitHub (#122)", {
+  skip_on_cran()
+  skip_if_offline()
+  skip_if(is_rdevel, "skip on R-devel")
+  path <- file.path(tempfile(), "demo")
+  dir.create(path, recursive = TRUE)
+  on.exit(unlink(dirname(path), recursive = TRUE), add = TRUE)
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "Title: Demo",
+      "Description: Demo.",
+      "License: MIT",
+      "Imports:",
+      "    emo",
+      "Remotes:",
+      "    hadley/emo"
+    ),
+    file.path(path, "DESCRIPTION")
+  )
+  withr::with_dir(path, {
+    my_dock <- dock_from_desc(
+      "DESCRIPTION",
+      sysreqs = FALSE
+    )
+  })
+  df <- paste(my_dock$Dockerfile, collapse = "\n")
+  expect_match(df, 'remotes::install_github\\("hadley/emo@[0-9a-f]{40}"\\)')
+  expect_no_match(df, 'install_version("emo"', fixed = TRUE)
+})
+
+test_that("dock_from_desc accepts a version constraint in Enhances", {
+  skip_if_offline()
+  skip_if(is_rdevel, "skip on R-devel")
+  # remotes (>= 2.2.0) parses any dependency field other than Depends,
+  # Imports, LinkingTo and Suggests as extra remotes, and stops on
+  # `jsonlite (>= 1.0)` if Enhances is passed to dev_package_deps().
+  path <- file.path(tempfile(), "demo")
+  dir.create(path, recursive = TRUE)
+  on.exit(unlink(dirname(path), recursive = TRUE), add = TRUE)
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "Title: Demo",
+      "Description: Demo.",
+      "License: MIT",
+      "Imports:",
+      "    glue",
+      "Enhances:",
+      "    jsonlite (>= 1.0)"
+    ),
+    file.path(path, "DESCRIPTION")
+  )
+  withr::with_dir(path, {
+    expect_no_error(
+      dock_from_desc(
+        "DESCRIPTION",
+        sysreqs = FALSE
+      )
+    )
+  })
+})
+
+test_that("dock_from_desc leaves a GitHub Enterprise remote to install_local", {
+  skip_if(is_rdevel, "skip on R-devel")
+  # The generated install_github() call carries no host, so it would
+  # look for the repo on github.com: a `github@<host>::` remote is left
+  # to the final install_local(), which reads the host from `Remotes`.
+  path <- file.path(tempfile(), "demo")
+  dir.create(path, recursive = TRUE)
+  on.exit(unlink(dirname(path), recursive = TRUE), add = TRUE)
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "Title: Demo",
+      "Description: Demo.",
+      "License: MIT",
+      "Imports:",
+      "    monpkg",
+      "Remotes:",
+      "    github@ghe.example.com::equipe/monpkg"
+    ),
+    file.path(path, "DESCRIPTION")
+  )
+  fake_pd <- data.frame(
+    package = "monpkg",
+    is_cran = FALSE,
+    installed = NA,
+    available = "3f03b11491ce3d6fc5601e210927eff73bf8e350",
+    stringsAsFactors = FALSE
+  )
+  fake_pd$remote <- list(
+    structure(
+      list(host = "ghe.example.com", username = "equipe", repo = "monpkg"),
+      class = c("github_remote", "remote")
+    )
+  )
+  withr::with_dir(path, {
+    my_dock <- testthat::with_mocked_bindings(
+      code = dock_from_desc(
+        "DESCRIPTION",
+        sysreqs = FALSE
+      ),
+      dev_package_deps = function(...) fake_pd,
+      .package = "remotes"
+    )
+  })
+  df <- paste(my_dock$Dockerfile, collapse = "\n")
+  expect_no_match(df, "install_github", fixed = TRUE)
+  expect_no_match(df, 'install_version("monpkg"', fixed = TRUE)
+  expect_match(df, "remotes::install_local(", fixed = TRUE)
+})
+
+test_that(".copy_desc stops when the DESCRIPTION cannot be copied", {
+  expect_error(
+    .copy_desc(
+      file.path(
+        tempfile(),
+        "DESCRIPTION"
+      ),
+      tempdir()
+    ),
+    "could not copy"
+  )
+})
+
+test_that("dock_from_desc(sysreqs = TRUE) says unrecognised SystemRequirements go in extra_sysreqs", {
+  skip_if(
+    is_rdevel,
+    "skip on R-devel"
+  )
+  path <- withr::local_tempdir()
+  withr::local_dir(path)
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "SystemRequirements: libxml2"
+    ),
+    "DESCRIPTION"
+  )
+  testthat::local_mocked_bindings(
+    .desc_sysreqs = function(...) "libxml2-dev"
+  )
+  expect_message(
+    dock_from_desc(
+      "DESCRIPTION",
+      sysreqs = TRUE
+    ),
+    "pass the others with `extra_sysreqs`"
+  )
+})
+
+test_that(".desc_sysreqs maps the package's own SystemRequirements", {
+  skip_on_cran()
+  skip_if_offline()
+  skip_if(
+    is_rdevel,
+    "skip on R-devel"
+  )
+  # pak::pkg_sysreqs() returns no system_packages on macOS CI hosts.
+  skip_on_os("mac")
+  path <- withr::local_tempfile()
+  writeLines(
+    c(
+      "Package: demo",
+      "Version: 0.0.1",
+      "SystemRequirements: libxml2"
+    ),
+    path
+  )
+  expect_true(
+    "libxml2-dev" %in% .desc_sysreqs(path)
+  )
+})

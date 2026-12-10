@@ -1,6 +1,6 @@
 Package: dockerfiler
 Title: Easy Dockerfile Creation from R
-Version: 1.0.0
+Version: 1.0.3
 Authors@R: c(
     person("Colin", "Fay", , "contact@colinfay.me", role = c("cre", "aut"),
            comment = c(ORCID = "0000-0001-7343-1846")),
@@ -23,14 +23,14 @@ Imports: attempt (>= 0.3.1), cli (>= 2.3.0), desc (>= 1.2.0), fs (>=
         0.6.0), pkgbuild (>= 1.2.0), purrr, R6 (>= 2.5.0), remotes (>=
         2.2.0), usethis (>= 2.0.1), utils
 Suggests: knitr (>= 1.31), renv, rmarkdown (>= 2.6), testthat (>=
-        3.0.0), withr
+        3.1.8), withr
 VignetteBuilder: knitr
 Config/fusen/version: 0.6.0
 Config/testthat/edition: 3
 Encoding: UTF-8
 RoxygenNote: 7.3.3
 NeedsCompilation: no
-Packaged: 2026-05-13 09:16:49 UTC; PC
+Packaged: 2026-12-10 12:55:06 UTC; colinfay
 Author: Colin Fay [cre, aut] (ORCID: <https://orcid.org/0000-0001-7343-1846>),
   Vincent Guyader [aut] (ORCID: <https://orcid.org/0000-0003-0671-9270>),
   Josiah Parry [aut] (ORCID: <https://orcid.org/0000-0001-9910-865X>),
@@ -38,4 +38,4 @@ Author: Colin Fay [cre, aut] (ORCID: <https://orcid.org/0000-0001-7343-1846>),
     <https://orcid.org/0000-0002-1565-9313>)
 Maintainer: Colin Fay <contact@colinfay.me>
 Repository: CRAN
-Date/Publication: 2026-05-14 06:30:02 UTC
+Date/Publication: 2026-12-10 19:40:09 UTC
